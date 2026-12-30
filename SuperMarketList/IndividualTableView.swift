@@ -11,80 +11,58 @@ import CoreData
 var productList = [Product]()
 
 class IndividualTableView: UITableViewController{
-    
+
     @IBOutlet var tableViewSupermarket: UITableView!
-    var firstLoad = true
-    
-    func nonDeletedProducts() -> [Product]{
-        
-        var noDeleteProductList = [Product]()
-        for product in productList{
-            if(product.deletedDate == nil){
-                noDeleteProductList.append(product)
-            }
-        }
-        return noDeleteProductList
-    }
-    
+    private var visibleProducts: [Product] = []
+
     override func viewDidLoad() {
+        super.viewDidLoad()
         tablewViewConfig()
-        if(firstLoad) {
-            firstLoad = false
-            let appDelegate = UIApplication.shared.delegate as! AppDelegate
-            let context: NSManagedObjectContext = appDelegate.persistentContainer.viewContext
-            let request = NSFetchRequest<NSFetchRequestResult>(entityName: "Product")
-            do{
-                let results:NSArray = try context.fetch(request) as NSArray
-                for result in results {
-                    let product = result as! Product
-                    productList.append(product)
-                }
-            } catch {
-                print("Fetch Failed")
-            }
+        guard let delegate = UIApplication.shared.delegate as? AppDelegate else { return }
+        let context = delegate.persistentContainer.viewContext
+        let request = NSFetchRequest<Product>(entityName: "Product")
+        do {
+            productList = try context.fetch(request)
+        } catch {
+            print("Unable to load the shopping list: \(error)")
         }
     }
-    
+
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        // Use one snapshot for row counts, cell content and navigation.
+        visibleProducts = productList.filter { $0.deletedDate == nil }
+        tableView.reloadData()
+    }
+
     func tablewViewConfig() {
         tableViewSupermarket.register(UINib(nibName: CellList.viewIdCell, bundle: .main), forCellReuseIdentifier: CellList.viewIdCell)
         }
-       
+
     override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
         let cell = tableView.dequeueReusableCell(withIdentifier: CellList.viewIdCell, for: indexPath)
-        
-        let thisProduct: Product!
-        thisProduct = nonDeletedProducts()[indexPath.row]
-        
+
         if let cell = cell as? CellList {
-            cell.prepareCell(with: nonDeletedProducts()[indexPath.row])
+            cell.prepareCell(with: visibleProducts[indexPath.row])
         }
-        
         return cell
     }
-    
+
     override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
-        return nonDeletedProducts().count
+        visibleProducts.count
     }
-    
-    override func viewDidAppear(_ animated: Bool) {
-        tableView.reloadData()
-    }
-    
+
     override func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
-        self.performSegue(withIdentifier: "editProduct", sender: self)
+        performSegue(withIdentifier: "editProduct", sender: self)
     }
-    
+
     override func prepare(for segue: UIStoryboardSegue, sender: Any?) {
-        if(segue.identifier == "editProduct"){
-            let indexPath = tableView.indexPathForSelectedRow!
-            let productDetail = segue.destination as? ViewController
-            
-            let selectedProduct: Product!
-            selectedProduct = nonDeletedProducts()[indexPath.row]
-            productDetail?.selectedProduct = selectedProduct
-            
-            tableView.deselectRow(at: indexPath, animated: true)
-            
-        }
+        guard segue.identifier == "editProduct",
+              let indexPath = tableView.indexPathForSelectedRow,
+              visibleProducts.indices.contains(indexPath.row),
+              let editor = segue.destination as? ViewController else { return }
+
+        editor.selectedProduct = visibleProducts[indexPath.row]
+        tableView.deselectRow(at: indexPath, animated: true)
     }
 }
